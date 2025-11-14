@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relatório Dinâmico – Wyckoff + Fibonacci (Avançado)</title>
+    <!-- Carrega Chart.js APENAS para os mini-gráficos (sparklines) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+    <!-- Carrega o script do widget TradingView -->
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+    <style>
+        :root {
+            --background-color: #f7f9fc;
+            --text-color: #1e293b;
+            --card-background: #ffffff;
+            --border-color: #e2e8f0;
+            --header-background: #eef2ff;
+            --hover-background: #f0f4f8;
+            --positive-color: #10b981; /* Verde */
+            --negative-color: #ef4444; /* Vermelho */
+            --neutral-color: #94a3b8; /* Cinza */
+            --wyckoff-acc-color: #3b82f6; /* Azul para Acumulação/Marcação */
+            --wyckoff-dist-color: #f97316; /* Laranja para Distribuição/Venda */
+            --rsi-overbought: #ef4444; /* Vermelho para sobrecomprado */
+            --rsi-oversold: #10b981; /* Verde para sobrevendido */
+            --score-high-color: #10b981; /* Compra (Verde) */
+            --score-low-color: #ef4444; /* Venda (Vermelho) */
+        }
+        .dark-mode {
+            --background-color: #1e293b;
+            --text-color: #f1f5f9;
+            --card-background: #334155;
+            --border-color: #475569;
+            --header-background: #475569;
+            --hover-background: #374151;
+            --rsi-overbought: #f87171;
+            --rsi-oversold: #34d399;
+        }
+
+        body {
+            font-family: 'Inter', 'Arial', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        h1 {
+            color: var(--wyckoff-acc-color);
+            text-align: center;
+            margin-bottom: 5px;
+        }
+        .disclaimer, .controls, .dashboard-filters, .alert-monitor {
+            background-color: var(--card-background);
+            border: 1px solid var(--border-color);
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px; /* Reduz gap para mobile */
+            align-items: center;
+            justify-content: space-between;
+        }
+        .alert-monitor {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .alert-inputs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .alert-inputs input, .alert-inputs select, .alert-inputs button {
+            flex-grow: 1;
+            min-width: 100px;
+        }
+        .dashboard-filters {
+            text-align: center;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px; /* Espaçamento menor no mobile */
+        }
+        .dashboard-filters label {
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background-color: var(--header-background);
+            cursor: pointer;
+            transition: background-color 0.2s, color 0.2s;
+            margin: 0;
+            display: inline-block;
+        }
+        .dashboard-filters input[type="radio"] {
+            display: none;
+        }
+        .dashboard-filters input[type="radio"]:checked + label {
+            background-color: var(--wyckoff-acc-color);
+            color: var(--card-background);
+            border-color: var(--wyckoff-acc-color);
+        }
+
+        button, input[type="text"], input[type="number"], .alert-inputs select {
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background-color: var(--header-background);
+            color: var(--text-color);
+            cursor: pointer;
+            transition: background-color 0.2s, box-shadow 0.2s;
+        }
+        button:hover {
+            background-color: var(--hover-background);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        input[type="text"] {
+            flex-grow: 1;
+            max-width: 300px;
+        }
+        table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            background-color: var(--card-background);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            margin-top: 15px;
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap; 
+        }
+        th {
+            background-color: var(--header-background);
+            color: var(--text-color);
+            cursor: pointer;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        th:hover {
+            background-color: var(--hover-background);
+        }
+        tbody tr:hover {
+            background-color: var(--hover-background);
+        }
+        .positive { color: var(--positive-color); font-weight: 600; }
+        .negative { color: var(--negative-color); font-weight: 600; }
+        .neutral { color: var(--neutral-color); }
+
+        .wyckoff-acc { background-color: rgba(59, 130, 246, 0.1); border-left: 4px solid var(--wyckoff-acc-color); }
+        .wyckoff-dist { background-color: rgba(249, 115, 22, 0.1); border-left: 4px solid var(--wyckoff-dist-color); }
+        .wyckoff-neutro { background-color: rgba(148, 163, 184, 0.1); border-left: 4px solid var(--neutral-color); }
+        .wyckoff-signal { font-weight: 700; }
+        .wyckoff-signal.acc { color: var(--wyckoff-acc-color); }
+        .wyckoff-signal.dist { color: var(--wyckoff-dist-color); }
+
+        .rsi-high { color: var(--rsi-overbought); font-weight: 600; }
+        .rsi-low { color: var(--rsi-oversold); font-weight: 600; }
+        
+        .score-display { font-weight: 800; }
+        .score-buy { color: var(--score-high-color); }
+        .score-sell { color: var(--score-low-color); }
+
+        .countdown-display {
+            font-weight: 600;
+            color: var(--wyckoff-acc-color);
+        }
+        
+        /* Estilo para a célula do nome do projeto, indicando interatividade */
+        td[data-label="Nome do Projeto"] {
+            cursor: pointer;
+            text-decoration: underline;
+            text-decoration-color: var(--wyckoff-acc-color);
+            text-underline-offset: 4px;
+        }
+
+        /* Container da Linha do Gráfico (TradingView) */
+        .chart-row td {
+            padding: 0;
+            background-color: var(--header-background);
+            border-bottom: 2px solid var(--border-color);
+            white-space: normal;
+            height: 400px; /* Padrão Desktop */
+            overflow: hidden;
+        }
+        .chart-row td:before {
+            content: none !important;
+        }
+        .chart-row #tv-chart-container {
+            height: 100%;
+            width: 100%;
+        }
+        
+        /* Estilo do Alerta de Preço */
+        .alert-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px;
+            border-radius: 4px;
+            background-color: var(--hover-background);
+            border: 1px solid var(--border-color);
+        }
+
+        /* Toast Notification */
+        #toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 1000;
+        }
+        .toast {
+            background-color: var(--wyckoff-dist-color);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            margin-top: 10px;
+            opacity: 0;
+            transition: opacity 0.5s, transform 0.5s;
+            transform: translateY(20px);
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        canvas {
+            display: block;
+            max-height: 50px;
+            max-width: 150px;
+        }
+
+        /* Responsividade (Mobile) */
+        @media (max-width: 1200px) {
+            body { padding: 10px; }
+            .controls { justify-content: flex-start; }
+            
+            /* Inputs e Botões do Monitor */
+            .alert-inputs { flex-direction: column; }
+            .alert-inputs input, .alert-inputs select, .alert-inputs button { min-width: auto; }
+            
+            /* Filtros do Dashboard (ocupa 100% da largura) */
+            .dashboard-filters { justify-content: space-around; gap: 5px; }
+            .dashboard-filters label { flex: 1 1 auto; padding: 6px 8px; font-size: 0.9em; }
+
+            /* Tabela em modo "cartão" */
+            table { display: block; overflow-x: auto; width: calc(100% - 20px); margin-left: 10px; margin-right: 10px; }
+            thead { display: none; }
+            tbody { display: table-row-group; }
+            tr { 
+                display: table-row; 
+                border: 1px solid var(--border-color); 
+                margin-bottom: 15px; 
+                border-radius: 8px; 
+            }
+            td {
+                display: table-cell;
+                border: none;
+                position: relative;
+                padding-left: 10px; /* Alinhamento à esquerda */
+                text-align: left;
+                white-space: nowrap; /* Tenta manter a célula na mesma linha para facilitar o scroll */
+                border-bottom: 1px dashed var(--border-color);
+            }
+            /* Esconde labels duplicadas no modo mobile simplificado */
+            td:before { content: none !important; }
+
+            /* Apenas o Nome do Projeto e Ticker em Largura Fixa e na vertical*/
+            tr { display: flex; flex-direction: column; margin-bottom: 10px; }
+            td { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; }
+            td:before { content: attr(data-label); font-weight: bold; color: var(--neutral-color); }
+            
+            /* Altura menor para o gráfico no mobile */
+            .chart-row td {
+                height: 300px; 
+            }
+        }
+        /* Ajuste fino para telas muito pequenas */
+        @media (max-width: 500px) {
+             .dashboard-filters label { font-size: 0.75em; padding: 5px 6px; }
+        }
+    </style>
+</head>
+<body class="dark-mode">
+
+    <h1>Relatório Dinâmico – Wyckoff + Fibonacci (Criptomoedas)</h1>
+
+    <div class="disclaimer">
+        <h2>Aviso Importante e Contexto Analítico</h2>
+        <p>
+            Este relatório contém dados em tempo real da CoinGecko e análises heurísticas avançadas para apoio à decisão.
+            <strong>É estritamente conteúdo educacional e não constitui consultoria financeira.</strong>
+        </p>
+        <p id="last-update">Última atualização: Aguardando dados...</p>
+    </div>
+
+    <!-- Monitor de Alertas de Preço -->
+    <div class="alert-monitor">
+        <h2>Monitor de Alertas de Preço (Local)</h2>
+        <p style="font-size: 0.9em; color: var(--neutral-color);">Defina um preço alvo. O sistema irá monitorá-lo nas atualizações automáticas (a cada 30s) e notificá-lo se o alvo for atingido.</p>
+        <div class="alert-inputs">
+            <input type="text" id="alert-ticker" placeholder="Ticker (Ex: BTC)" style="max-width: 100px;">
+            <input type="number" id="alert-price" placeholder="Preço Alvo (USD)" step="any">
+            <select id="alert-type">
+                <option value="buy">Comprar (Preço Abaixo)</option>
+                <option value="sell">Vender (Preço Acima)</option>
+            </select>
+            <button onclick="addLocalAlert()">Adicionar Alerta</button>
+        </div>
+        <div id="active-alerts-container">
+            <!-- Alertas Ativos serão inseridos aqui -->
+            <p style="color: var(--neutral-color); margin-top: 5px;">Nenhum alerta ativo.</p>
+        </div>
+    </div>
+
+    <!-- Dashboard Multi-Tabelas (Filtros Wyckoff) -->
+    <div class="dashboard-filters">
+        <span style="font-weight: 600; margin-right: 10px;">Visualização Wyckoff:</span>
+        <input type="radio" id="filter-all" name="dashboard-filter" value="all" checked onchange="filterTable()">
+        <label for="filter-all">Todos Ativos</label>
+        
+        <input type="radio" id="filter-acc" name="dashboard-filter" value="acc" onchange="filterTable()">
+        <label for="filter-acc" style="color: var(--wyckoff-acc-color);">🟢 Acumulação Forte</label>
+        
+        <input type="radio" id="filter-dist" name="dashboard-filter" value="dist" onchange="filterTable()">
+        <label for="filter-dist" style="color: var(--wyckoff-dist-color);">🔴 Distribuição Forte</label>
+        
+        <input type="radio" id="filter-neutro" name="dashboard-filter" value="neutro" onchange="filterTable()">
+        <label for="filter-neutro" style="color: var(--neutral-color);">⚪ Lateralização / Neutro</label>
+    </div>
+
+    <div class="controls">
+        <button id="toggle-theme-btn">Modo Claro/Escuro</button>
+        <button id="refresh-btn">Atualizar Dados Agora</button>
+        <button id="export-csv-btn">Exportar para CSV</button>
+        <div id="auto-refresh-status" class="neutral">Próxima atualização em: <span id="countdown" class="countdown-display">30s</span></div>
+        <input type="text" id="filter-input" placeholder="Filtrar por Ticker ou Nome..." onkeyup="filterTable()">
+    </div>
+
+    <table id="crypto-table">
+        <thead>
+            <tr>
+                <th data-column="ticker" onclick="sortTable(0)">Ticker</th>
+                <th data-column="name" onclick="sortTable(1)">Nome do Projeto</th>
+                <th data-column="current_price" onclick="sortTable(2)">Preço Atual (USD)</th>
+                <th data-column="score" onclick="sortTable(3)" title="SCORE DE ATRAÇÃO (0-100): Combina RSI, % Queda ATH e Sinal Wyckoff. Score alto (>80) = Forte atração de Compra. Score baixo (<20) = Forte atração de Venda/Alerta.">Score (0-100)</th>
+                <th data-column="alert_signal" onclick="sortTable(4)" title="ALERTA DE REVERSÃO: Sinaliza se o preço está em um extremo (+20% ou -20%) em relação à média de 30 dias. Indica picos de euforia (venda) ou pânico (compra).">Alerta (Reversão)</th>
+                <th data-column="price_change_percentage_1h_in_currency" onclick="sortTable(5)">Var. 1h (%)</th>
+                <th data-column="price_change_percentage_24h_in_currency" onclick="sortTable(6)">Var. 24h (%)</th>
+                <th data-column="price_change_percentage_7d_in_currency" onclick="sortTable(7)">Var. 7d (%)</th>
+                <th data-column="price_change_percentage_30d_in_currency" onclick="sortTable(8)">Var. 30d (%)</th>
+                <th data-column="sparkline">7d Gráfico</th>
+                <th data-column="rsi_estimated" onclick="sortTable(10)" title="RSI ESTIMADO: Heurística de momentum (0-100). Abaixo de 30 = Sobrevendido (Compra). Acima de 70 = Sobrecomprado (Venda).">RSI Estimado</th>
+                <th data-column="vol_relative" onclick="sortTable(11)" title="VOLUME RELATIVO (24h/Média 7d): > 1.5 (Alto Volume) valida o movimento de preço (SOS ou SOW). < 0.5 (Baixo Volume) sugere fraqueza/lateralização.">Vol. Relativo (24h)</th>
+                <th data-column="ath" onclick="sortTable(12)">ATH (USD)</th>
+                <th data-column="ath_change_percentage" onclick="sortTable(13)" title="PERCENTUAL DE QUEDA DO ATH: Mede o quão descontado o ativo está em relação ao seu topo histórico. Alto desconto é um fator de atração para compra.">% Queda ATH</th>
+                <th data-column="volume" onclick="sortTable(14)">Volume 24h (USD)</th>
+                <th data-column="marketcap" onclick="sortTable(15)">Market Cap (USD)</th>
+                <th data-column="fib_buy" onclick="sortTable(16)" title="PREÇO DE COMPRA (FIBONACCI): Preço Atual x 0.786. Sugere um suporte Fibonacci para entrada.">Preço Compra (Fib.)</th>
+                <th data-column="fib_sell" onclick="sortTable(17)" title="PREÇO DE VENDA (FIBONACCI): Preço Atual x 1.272. Sugere uma extensão Fibonacci como alvo de venda/TP (Take Profit).">Preço Venda (Fib.)">Preço Venda (Fib.)</th>
+                <th data-column="historic_support" onclick="sortTable(18)" title="SUPORTE HISTÓRICO RELEVANTE: Mínima dos últimos 180 dias (heurística). Nível psicológico importante ou sugestão de Stop Loss (SL).">Suporte Histórico</th>
+                <th data-column="historic_resistance" onclick="sortTable(19)" title="RESISTÊNCIA HISTÓRICA RELEVANTE: Máxima dos últimos 180 dias (heurística). Alvo de Take Profit (TP) de médio/longo prazo.">Resistência Histórica</th>
+                <th data-column="stop_loss" onclick="sortTable(20)" title="STOP LOSS SUGERIDO: 10% abaixo do Preço Compra (Fib.). Medida de gestão de risco imediata.">Stop Loss Sugerido</th>
+                <th data-column="wyckoff_signal" onclick="sortTable(21)" title="SINAL WYCKOFF DINÂMICO: Identifica fases de SOW, UTAD, Spring ou SOS baseado na volatilidade e Market Cap.">Sinal Wyckoff (Dinâmico)</th>
+                <th data-column="wyckoff_static">Análise Wyckoff (Resumida)</th>
+                <th data-column="range1w">Faixa Provável – 1 sem</th>
+                <th data-column="range1m">Faixa Provável – 1 mês</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td colspan="25" style="text-align: center; padding: 30px;">Carregando dados da CoinGecko...</td></tr>
+        </tbody>
+    </table>
+    
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <script>
+        // Variáveis globais
+        const COINGECKO_API_BASE = 'https://api.coingecko.com/api/v3/coins/markets';
+        const VS_CURRENCY = 'usd';
+        const TABLE_BODY = document.querySelector('#crypto-table tbody');
+        const REFRESH_INTERVAL_MS = 30000; // 30 segundos
+        const TOTAL_COLUMNS = 25; 
+        let sortDirection = 1; 
+        let sortColumnIndex = 3; // Default sort by Score
+        let allCryptoData = [];
+        let refreshTimer;
+        let countdownTimer;
+        let localAlerts = []; 
+        
+        // Dados estáticos de volume e histórico (SIMULADOS)
+        const STATIC_HISTORIC_DATA = {
+            // Volume Médio de 7 dias (SIMULADO)
+            'bitcoin': { avg_vol_7d: 30000000000, min_180d: 60000, max_180d: 73000 },
+            'ethereum': { avg_vol_7d: 15000000000, min_180d: 3000, max_180d: 4800 },
+            'solana': { avg_vol_7d: 1500000000, min_180d: 150, max_180d: 260 },
+            'arbitrum': { avg_vol_7d: 300000000, min_180d: 0.8, max_180d: 1.5 },
+            'chainlink': { avg_vol_7d: 400000000, min_180d: 12, max_180d: 20 },
+            // Valores default para o resto dos altcoins (média de 50M e range 50% ATH)
+            default: { avg_vol_7d: 50000000, min_180d_factor: 0.4, max_180d_factor: 0.9 }, 
+        };
+
+        // --- Configuração dos Tokens (Omitido) ---
+        const TOKENS_CONFIG = [
+            { ticker: 'AAVE', name: 'Aave', id: 'aave' }, { ticker: 'AERO', name: 'Aerodrome Finance', id: 'aerodrome-finance' },
+            { ticker: 'AR', name: 'Arweave', id: 'arweave' }, { ticker: 'ARB', name: 'Arbitrum', id: 'arbitrum' },
+            { ticker: 'ATH', name: 'Aethir', id: 'aethir' }, { ticker: 'ATOM', name: 'Cosmos Hub', id: 'cosmos' },
+            { ticker: 'AVAX', name: 'Avalanche', id: 'avalanche' }, { ticker: 'BTC', name: 'Bitcoin', id: 'bitcoin' },
+            { ticker: 'CFG', name: 'Centrifuge', id: 'centrifuge' }, { ticker: 'CPOOL', name: 'Clearpool', id: 'clearpool' },
+            { ticker: 'DASH', name: 'Dash', id: 'dash' }, { ticker: 'DOT', name: 'Polkadot', id: 'polkadot' },
+            { ticker: 'ENA', name: 'Ethena', id: 'ethena' }, { ticker: 'ENJ', name: 'Enjin Coin', id: 'enjincoin' },
+            { ticker: 'EPIC', name: 'Epic Chain', id: 'epic-chain' }, { ticker: 'ETH', name: 'Ethereum', id: 'ethereum' },
+            { ticker: 'ETHFI', name: 'Ether.fi', id: 'ether-fi' }, { ticker: 'FET', name: 'Fetch.ai', id: 'fetch-ai' },
+            { ticker: 'FIL', name: 'Filecoin', id: 'filecoin' }, { ticker: 'GRT', name: 'The Graph', id: 'the-graph' },
+            { ticker: 'GRIFFAIN', name: 'Griffain', id: 'griffain' }, { ticker: 'HBAR', name: 'Hedera Hashgraph', id: 'hedera-hashgraph' },
+            { ticker: 'ICP', name: 'Internet Computer', id: 'internet-computer' }, { ticker: 'IMX', name: 'Immutable X', id: 'immutable-x' },
+            { ticker: 'IO', name: 'io.net', id: 'io-net' }, { ticker: 'KAS', name: 'Kaspa', id: 'kaspa' },
+            { ticker: 'KMNO', name: 'Kamino Finance', id: 'kamino-finance' }, { ticker: 'KSM', name: 'Kusama', id: 'kusama' },
+            { ticker: 'LINK', name: 'Chainlink', id: 'chainlink' }, { ticker: 'METIS', name: 'MetisDAO', id: 'metis-token' },
+            { ticker: 'NEAR', name: 'NEAR Protocol', id: 'near' }, { ticker: 'ONDO', name: 'Ondo Finance', id: 'ondo' },
+            { ticker: 'PENDLE', name: 'Pendle', id: 'pendle' }, { ticker: 'POL', name: 'Polygon ex-MATIC', id: 'polygon' },
+            { ticker: 'RENDER', name: 'Render Network', id: 'render-token' }, { ticker: 'RIO', name: 'Realio Network', id: 'realio-network' },
+            { ticker: 'SEI', name: 'Sei Network', id: 'sei-network' },
+            { ticker: 'MKR', name: 'MakerDAO (Ex-Sky)', id: 'makerdao' }, 
+            { ticker: 'SOL', name: 'Solana', id: 'solana' },
+            { ticker: 'SPELL', name: 'Spell Token', id: 'spell-token' }, { ticker: 'STRK', name: 'Starknet', id: 'starknet' },
+            { ticker: 'STX', name: 'Stacks', id: 'stacks' }, { ticker: 'SUI', name: 'Sui', id: 'sui' },
+            { ticker: 'SYRUP', name: 'Maple Finance', id: 'maple' }, { ticker: 'TAI', name: 'Tars AI', id: 'tars-protocol' },
+            { ticker: 'TAO', name: 'Bittensor', id: 'bittensor' }, { ticker: 'TIA', name: 'Celestia', id: 'celestia' },
+            { ticker: 'TRU', name: 'TrueFi', id: 'truefi' }, { ticker: 'UNI', name: 'Uniswap', id: 'uniswap' },
+            { ticker: 'VIRTUAL', name: 'Virtuals Protocol', id: 'virtuals-protocol' }, 
+            { ticker: 'XDC', name: 'XDC Network', id: 'xdc-network' }, { ticker: 'XLM', name: 'Stellar', id: 'stellar' },
+            { ticker: 'XMR', name: 'Monero', id: 'monero' }, { ticker: 'XRP', name: 'Ripple / XRP Ledger', id: 'ripple' },
+            { ticker: 'ZEC', name: 'Zcash', id: 'zcash' },
+        ];
+        const COINGECKO_IDS = TOKENS_CONFIG.map(t => t.id).join(',');
+        
+        // Dados Estáticos Wyckoff (Omitido)
+        const STATIC_ANALYSIS = {
+            'bitcoin': { wyckoff: 'Fase D (Mark-up). Acima do Creek, observando LPs (Last Point of Support) para continuação da tendência primária.', range1w: '$60k – $68k', range1m: '$65k – $80k+' },
+            'ethereum': { wyckoff: 'Fase C de Reacumulação dentro de um range maior. O Spring já ocorreu, testando suporte acima do SOS.', range1w: '$3.500 – $4.000', range1m: '$3.800 – $5.000' },
+            'solana': { wyckoff: 'Mark-up agressivo, mas recente SOT (Sign of Weakness) alertando para possível retração. Observar reteste do nível de SOT anterior.', range1w: '$180 – $220', range1m: '$160 – $280' },
+            'arbitrum': { wyckoff: 'Distribuição na Fase B. Volume decrescente no rally recente. Possível teste de resistência antes da fase C de markdown.', range1w: '$0.80 – $1.00', range1m: '$0.60 – $1.30' },
+            'chainlink': { wyckoff: 'Acumulação em Fase B. Lateralização prolongada, indicando absorção de oferta. Baixo volume recente. Alvo: Spring (teste de mínima).', range1w: '$15.00 – $18.00', range1m: '$12.00 – $25.00' },
+            'fetch-ai': { wyckoff: 'Mark-up em andamento, mas com ChoCH (Change of Character) recente indicando perda de impulso. Retrações podem ser oportunidades (LPS).', range1w: '$1.80 – $2.30', range1m: '$1.50 – $3.00' },
+            'render-token': { wyckoff: 'Distribuição em Fase C (UTAD). Volume alto na subida final. Próximo alvo: SOW (Sign of Weakness) confirmando markdown.', range1w: '$7.50 – $9.00', range1m: '$5.00 – $12.00' },
+            'makerdao': { wyckoff: 'Em reacumulação, testando o Creek. O movimento recente sugere um SOT (Sign of Strength), mas sem confirmação de volume. Seguir de perto.', range1w: '$2.500 – $3.000', range1m: '$2.000 – $4.000' },
+            'bittensor': { wyckoff: 'Ciclo completo de Markdown, agora em Acumulação Inicial (Fase A/B). Procurar por PS e AR com volume para definir o range de acumulação.', range1w: '$350 – $450', range1m: '$250 – $600' },
+            'celestia': { wyckoff: 'Distribuição em Fase C (UTAD). Forte sinal de fraqueza. Venda de clímax e alto volume. O próximo teste de resistência falhará (LPSY).', range1w: '$8.00 – $10.00', range1m: '$6.00 – $15.00' },
+            ...TOKENS_CONFIG.reduce((acc, token) => {
+                if (!acc[token.id]) {
+                    const marketCapCategory = ['aave', 'avalanche', 'cosmos', 'polkadot', 'filecoin', 'the-graph', 'hedera-hashgraph', 'immutable-x', 'kusama', 'metis-token', 'near', 'stacks', 'sui', 'uniswap', 'stellar', 'monero', 'ripple', 'zcash'].includes(token.id) ? 'mid' : 'small';
+                    const baseAnalysis = marketCapCategory === 'mid' ? 'Possível Fase B de Acumulação após liquidação. Esperar por um Spring ou confirmação de suporte no Creek antes de entrar.' : 'Ativo de alta volatilidade. No momento, em fase indefinida. Sugere-se esperar por um ChoCH (Change of Character) claro.';
+                    const baseRange = marketCapCategory === 'mid' ? '±20%' : '±35%';
+                    acc[token.id] = { wyckoff: baseAnalysis, range1w: `Preço Atual ${baseRange}`, range1m: `Preço Atual ${baseRange}` };
+                }
+                return acc;
+            }, {})
+        };
+
+
+        // --- Funções de Formatação (Omitido) ---
+        function formatPrice(price) { 
+            if (price === null || isNaN(price)) return 'N/D';
+            const decimals = price < 1 ? 6 : 2;
+            return price.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+        }
+        function formatDollarValue(value) { 
+            if (value === null || isNaN(value)) return 'N/D';
+            const absValue = Math.abs(value);
+            if (absValue >= 1e12) return '$' + (value / 1e12).toFixed(2) + 'T';
+            if (absValue >= 1e9) return '$' + (value / 1e9).toFixed(2) + 'B';
+            if (absValue >= 1e6) return '$' + (value / 1e6).toFixed(2) + 'M';
+            return value.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        }
+        function formatPercentage(percentage) { 
+            if (percentage === null || isNaN(percentage)) return { text: 'N/D', class: 'neutral' };
+            const sign = percentage > 0 ? '+' : '';
+            const className = percentage > 0 ? 'positive' : (percentage < 0 ? 'negative' : 'neutral');
+            return { text: `${sign}${percentage.toFixed(2)}%`, class: className };
+        }
+        function formatAthDrop(percentage) { 
+            if (percentage === null || isNaN(percentage)) return 'N/D';
+            const className = percentage > -50 ? 'negative' : 'positive'; 
+            return { text: `${percentage.toFixed(2)}%`, class: className };
+        }
+
+
+        // --- Funções de Cálculo (CORRIGIDAS PARA ROBUSTEZ) ---
+
+        function calculateFibonacci(currentPrice) {
+            if (currentPrice === null || isNaN(currentPrice)) return { buy: null, sell: null };
+            return { buy: currentPrice * 0.786, sell: currentPrice * 1.272 };
+        }
+        
+        function calculateRSIHeuristic(change7d, change30d) {
+            if (isNaN(change7d) || isNaN(change30d)) return { text: 'N/D', class: 'neutral', value: null };
+            const totalChange = (change7d * 2) + change30d;
+            let rsi = 50 + 50 * Math.tanh(totalChange / 50);
+            rsi = Math.min(100, Math.max(0, rsi));
+            let className = 'neutral';
+            if (rsi >= 70) className = 'rsi-high';
+            else if (rsi <= 30) className = 'rsi-low';
+            return { text: rsi.toFixed(0), class: className, value: rsi };
+        }
+
+        function generateDynamicWyckoffSignal(change7d, change30d, marketCap) {
+            if (isNaN(change7d) || isNaN(change30d) || isNaN(marketCap)) return { text: 'Fase Indefinida', class: 'wyckoff-neutro', phase: 'neutro' };
+
+            const marketCapThreshold = 500000000;
+            const accThreshold = (marketCap < marketCapThreshold) ? 10 : 5;
+            const distThreshold = (marketCap < marketCapThreshold) ? -10 : -5;
+
+            if (change7d >= accThreshold && (change30d < 0 || change7d > change30d * 0.8)) {
+                return { text: 'Acumulação Forte (SOS/Spring)', class: 'wyckoff-acc', phase: 'acc' };
+            }
+
+            if (change7d <= distThreshold && (change30d <= -5 || change7d < change30d * 1.2)) {
+                return { text: 'Distribuição Forte (SOW/UTAD)', class: 'wyckoff-dist', phase: 'dist' };
+            }
+
+            return { text: 'Fase B (Lateralização/Neutro)', class: 'wyckoff-neutro', phase: 'neutro' };
+        }
+        
+        function calculateAttractionScore(athDropPct, rsiValue, wyckoffPhase) {
+            if (isNaN(athDropPct) || isNaN(rsiValue) || !wyckoffPhase) return { score: null, class: 'neutral' };
+
+            let score = 0;
+            const athWeight = 0.3;
+            const rsiWeight = 0.4;
+            const wyckoffWeight = 0.3;
+
+            // Pontos: ATH (0-30), RSI (0-40), Wyckoff (0-30)
+            const athScore = Math.min(30, Math.max(0, (Math.abs(athDropPct) / 100) * 30)); 
+            
+            let rsiScore = 0;
+            if (rsiValue <= 30) rsiScore = 40; 
+            else if (rsiValue >= 70) rsiScore = 0;
+            else rsiScore = 40 * (70 - rsiValue) / 40;
+            
+            let wyckoffScore = 0;
+            if (wyckoffPhase === 'acc') wyckoffScore = 30;
+            else if (wyckoffPhase === 'dist') wyckoffScore = 0;
+            else wyckoffScore = 15;
+
+            score = Math.round(athScore * athWeight + rsiScore * rsiWeight + wyckoffScore * wyckoffWeight);
+            score = Math.min(100, Math.max(0, score));
+
+            let className = 'neutral';
+            if (score >= 80) className = 'score-buy';
+            else if (score <= 20) className = 'score-sell';
+
+            return { score: score, class: className };
+        }
+
+        function calculateRelativeVolume(totalVolume, assetId) {
+            if (isNaN(totalVolume) || totalVolume === 0) return { text: 'N/D', class: 'neutral', value: null };
+
+            const historic = STATIC_HISTORIC_DATA[assetId] || STATIC_HISTORIC_DATA.default;
+            const avgVol = historic.avg_vol_7d;
+
+            if (!avgVol || isNaN(avgVol) || avgVol === 0) return { text: 'N/D', class: 'neutral', value: null };
+
+            const relativeVol = totalVolume / avgVol;
+            const text = relativeVol.toFixed(2) + 'x';
+            let className = 'neutral';
+
+            if (relativeVol >= 1.5) className = 'positive';
+            else if (relativeVol <= 0.5) className = 'negative';
+
+            return { text: text, class: className, value: relativeVol };
+        }
+
+        function generateReversalAlert(currentPrice, change30d) {
+            if (isNaN(currentPrice) || isNaN(change30d)) return { text: 'N/D', class: 'neutral' };
+            const reversalThreshold = 20;
+            
+            if (change30d >= reversalThreshold) {
+                return { text: 'Pico (Venda)', class: 'negative' };
+            }
+            if (change30d <= -reversalThreshold) {
+                return { text: 'Pânico (Compra)', class: 'positive' };
+            }
+
+            return { text: 'Neutro', class: 'neutral' };
+        }
+        
+        /**
+         * CORREÇÃO CRÍTICA: Recebe o currentPrice diretamente para calcular o SL.
+         */
+        function calculateHistoricLevels(ath, currentPrice, assetId) {
+            if (isNaN(ath) || isNaN(currentPrice)) return { support: null, resistance: null, stopLoss: null };
+
+            const historic = STATIC_HISTORIC_DATA[assetId] || STATIC_HISTORIC_DATA.default;
+            
+            let support, resistance;
+
+            if (historic.min_180d && historic.max_180d) {
+                support = historic.min_180d;
+                resistance = historic.max_180d;
+            } else {
+                // Heurística segura baseada em fatores do ATH
+                support = ath * historic.min_180d_factor; 
+                resistance = ath * historic.max_180d_factor; 
+            }
+
+            // Calcula SL com base no currentPrice recebido
+            const fibBuyPrice = calculateFibonacci(currentPrice).buy;
+            const stopLoss = fibBuyPrice ? fibBuyPrice * 0.90 : null; 
+
+            return { support, resistance, stopLoss };
+        }
+
+
+        // --- Funções de API e Inicialização ---
+        let fetchAttempt = 0;
+        let isFetching = false;
+
+        async function fetchMarketData() {
+            if (isFetching) return;
+            isFetching = true;
+            fetchAttempt++;
+            
+            document.querySelectorAll('.chart-row').forEach(row => row.remove());
+
+            try {
+                const url = `${COINGECKO_API_BASE}?vs_currency=${VS_CURRENCY}&ids=${COINGECKO_IDS}&sparkline=true&price_change_percentage=1h,24h,7d,30d`;
+                const response = await fetch(url);
+
+                if (response.status === 429) {
+                    showToast('Erro: Limite de Requisições (Rate Limit) da CoinGecko atingido. Tente novamente em 60 segundos.');
+                    isFetching = false;
+                    return;
+                }
+                
+                if (!response.ok) {
+                    throw new Error(`Erro HTTP: ${response.status} ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+
+                // 1. PRIMEIRA PASSAGEM (Cálculos primários)
+                allCryptoData = data.map(coin => {
+                    const price = coin.current_price;
+                    const volume = coin.total_volume;
+                    const market_cap = coin.market_cap;
+                    const ath = coin.ath;
+                    const ath_change_percentage = coin.ath_change_percentage;
+                    const change_7d = coin.price_change_percentage_7d_in_currency;
+                    const change_30d = coin.price_change_percentage_30d_in_currency;
+                    
+                    const fib = calculateFibonacci(price);
+                    const rsiData = calculateRSIHeuristic(change_7d, change_30d);
+                    const wyckoffSignal = generateDynamicWyckoffSignal(change_7d, change_30d, market_cap || 0);
+                    const scoreData = calculateAttractionScore(ath_change_percentage, rsiData.value, wyckoffSignal.phase);
+                    
+                    return {
+                        id: coin.id,
+                        ticker: TOKENS_CONFIG.find(t => t.id === coin.id)?.ticker || 'N/D',
+                        name: coin.name, current_price: price, total_volume: volume, market_cap: market_cap,
+                        price_change_percentage_1h_in_currency: coin.price_change_percentage_1h_in_currency,
+                        price_change_percentage_24h_in_currency: coin.price_change_percentage_24h_in_currency,
+                        price_change_percentage_7d_in_currency: change_7d,
+                        price_change_percentage_30d_in_currency: change_30d,
+                        ath: ath, ath_change_percentage: ath_change_percentage,
+                        fib_buy: fib.buy, fib_sell: fib.sell, rsi_estimated: rsiData.value,
+                        wyckoff_signal_text: wyckoffSignal.text, wyckoff_signal_class: wyckoffSignal.class, wyckoff_signal_phase: wyckoffSignal.phase,
+                        score: scoreData.score, score_class: scoreData.class,
+                        sparkline_in_7d: coin.sparkline_in_7d,
+                    };
+                });
+                
+                // 2. SEGUNDA PASSAGEM (Cálculos secundários e dependentes)
+                allCryptoData = allCryptoData.map(item => {
+                    const relativeVolumeData = calculateRelativeVolume(item.total_volume, item.id);
+                    const reversalAlertData = generateReversalAlert(item.current_price, item.price_change_percentage_30d_in_currency);
+                    
+                    // CORRIGIDO: Passando currentPrice diretamente
+                    const historicLevels = calculateHistoricLevels(item.ath, item.current_price, item.id);
+
+                    return {
+                        ...item,
+                        vol_relative: relativeVolumeData.value,
+                        reversal_alert: reversalAlertData.text,
+                        reversal_alert_class: reversalAlertData.class,
+                        historic_support: historicLevels.support,
+                        historic_resistance: historicLevels.resistance,
+                        stop_loss: historicLevels.stopLoss,
+                    };
+                });
+
+                checkLocalAlerts(allCryptoData);
+                renderTable(allCryptoData);
+
+            } catch (error) {
+                console.error("Falha ao buscar dados (Corrigido):", error);
+                TABLE_BODY.innerHTML = `<tr><td colspan="${TOTAL_COLUMNS}" style="text-align: center; padding: 30px; color: var(--negative-color);">
+                    Erro de Carregamento da API CoinGecko. Tente atualizar manualmente.</td></tr>`;
+                document.getElementById('last-update').textContent = `Última atualização: Erro na API.`;
+            } finally {
+                isFetching = false;
+                startAutoRefresh(); 
+            }
+        }
+        
+        function checkLocalAlerts(data) { /* ... */
+            localAlerts.forEach((alert, index) => {
+                const item = data.find(d => d.ticker === alert.ticker);
+                if (!item || !item.current_price) return;
+
+                const price = item.current_price;
+                let triggered = false;
+
+                if (alert.type === 'buy' && price <= alert.price) {
+                    triggered = true;
+                    showToast(`✅ ALERTA DE COMPRA ATINGIDO! ${alert.ticker} está abaixo de ${formatPrice(alert.price)} (Preço atual: ${formatPrice(price)})`, 10000);
+                } else if (alert.type === 'sell' && price >= alert.price) {
+                    triggered = true;
+                    showToast(`🚨 ALERTA DE VENDA ATINGIDO! ${alert.ticker} está acima de ${formatPrice(alert.price)} (Preço atual: ${formatPrice(price)})`, 10000);
+                }
+
+                if (triggered) {
+                    localAlerts.splice(index, 1);
+                    renderActiveAlerts();
+                }
+            });
+        }
+        
+        function startAutoRefresh() { /* ... */
+             if (refreshTimer) clearInterval(refreshTimer);
+            if (countdownTimer) clearInterval(countdownTimer);
+
+            let remainingSeconds = REFRESH_INTERVAL_MS / 1000;
+            const countdownEl = document.getElementById('countdown');
+            countdownEl.textContent = `${remainingSeconds}s`;
+
+            countdownTimer = setInterval(() => {
+                remainingSeconds--;
+                if (remainingSeconds <= 0) {
+                    countdownEl.textContent = 'Atualizando...';
+                    clearInterval(countdownTimer);
+                    fetchMarketData();
+                } else {
+                    countdownEl.textContent = `${remainingSeconds}s`;
+                }
+            }, 1000);
+            
+            refreshTimer = setTimeout(() => {
+                if (!isFetching) fetchMarketData();
+            }, REFRESH_INTERVAL_MS);
+
+            document.getElementById('auto-refresh-status').innerHTML = `Próxima atualização em: <span id="countdown" class="countdown-display">${remainingSeconds}s</span>`;
+        }
+
+        // --- Funções Auxiliares (Omitido) ---
+        function addLocalAlert() { /* ... */
+            const ticker = document.getElementById('alert-ticker').value.toUpperCase().trim();
+            const price = parseFloat(document.getElementById('alert-price').value);
+            const type = document.getElementById('alert-type').value;
+
+            if (!ticker || isNaN(price) || price <= 0) {
+                showToast("Por favor, preencha o Ticker e o Preço Alvo corretamente.", 3000);
+                return;
+            }
+
+            const existing = TOKENS_CONFIG.find(t => t.ticker === ticker);
+            if (!existing) {
+                showToast(`Ticker "${ticker}" não encontrado na lista de monitoramento.`, 3000);
+                return;
+            }
+
+            localAlerts.push({ ticker, price, type });
+            renderActiveAlerts();
+
+            document.getElementById('alert-ticker').value = '';
+            document.getElementById('alert-price').value = '';
+            showToast(`Alerta de ${type.toUpperCase()} adicionado para ${ticker} @ ${formatPrice(price)}`, 3000);
+            savePreferences();
+        }
+
+        function renderActiveAlerts() { /* ... */
+             const container = document.getElementById('active-alerts-container');
+            container.innerHTML = '';
+
+            if (localAlerts.length === 0) {
+                container.innerHTML = `<p style="color: var(--neutral-color); margin-top: 5px;">Nenhum alerta ativo.</p>`;
+                return;
+            }
+
+            localAlerts.forEach((alert, index) => {
+                const alertDiv = document.createElement('div');
+                alertDiv.className = 'alert-row';
+                alertDiv.innerHTML = `
+                    <span>
+                        ${alert.type === 'buy' ? '🟢' : '🔴'} 
+                        <strong>${alert.ticker}</strong>: ${alert.type === 'buy' ? 'Comprar se <' : 'Vender se >'} ${formatPrice(alert.price)}
+                    </span>
+                    <button onclick="removeLocalAlert(${index})" style="padding: 5px 10px; font-size: 0.8em; background-color: var(--negative-color); color: white; border: none;">Remover</button>
+                `;
+                container.appendChild(alertDiv);
+            });
+        }
+        
+        function removeLocalAlert(index) { /* ... */
+            localAlerts.splice(index, 1);
+            renderActiveAlerts();
+            savePreferences();
+            showToast("Alerta removido.", 2000);
+        }
+
+        function getTradingViewSymbol(ticker) { /* ... */
+             const symbolMap = {
+                'AERO': 'COINBASE:AEROUSD', 'ATH': 'OKX:ATHUSDT', 'CFG': 'KUCOIN:CFGUSDT', 'CPOOL': 'GATEIO:CPOOLUSDT', 
+                'EPIC': 'MEXC:EPICUSDT', 'GRIFFAIN': 'MEXC:GRIFFUSDT', 'IO': 'BINANCE:IOUSDT', 'KMNO': 'KUCOIN:KMNOUSDT',
+                'METIS': 'KUCOIN:METISUSDT', 'ONDO': 'COINBASE:ONDOUSD', 'RIO': 'MEXC:RIOUSDT', 'SPELL': 'COINBASE:SPELLUSD',
+                'SYRUP': 'UNISWAP:SYRUPUSDC', 'TAI': 'MEXC:TAIUSDT', 'VIRTUAL': 'MEXC:VIRTUALUSDT', 'XDC': 'KUCOIN:XDCUSDT',
+                'MKR': 'BINANCE:MKRUSDT', 'XRP': 'BINANCE:XRPUSDT', 'DASH': 'BINANCE:DASHUSDT',
+            };
+            return symbolMap[ticker] || `BINANCE:${ticker}USDT`;
+        }
+
+        function toggleTradingViewChart(clickedCell, assetId, assetName, ticker) { /* ... */
+             const chartRowId = `chart-row-${assetId}`;
+            const existingChartRow = document.getElementById(chartRowId);
+
+            if (existingChartRow) {
+                existingChartRow.remove();
+                return;
+            }
+
+            document.querySelectorAll('.chart-row').forEach(row => row.remove());
+            
+            const parentRow = clickedCell.parentNode;
+            const newChartRow = TABLE_BODY.insertRow(parentRow.rowIndex + 1);
+            newChartRow.id = chartRowId;
+            newChartRow.className = 'chart-row';
+            
+            const chartCell = newChartRow.insertCell(0);
+            chartCell.colSpan = TOTAL_COLUMNS;
+            chartCell.innerHTML = `<div id="tv-chart-container-${assetId}" style="height:100%; width:100%;"></div>`;
+
+            const tvSymbol = getTradingViewSymbol(ticker);
+            const theme = document.body.classList.contains('dark-mode') ? 'dark' : 'light';
+            
+            const widgetConfig = {
+                "autosize": true, "symbol": tvSymbol, "interval": "D", "timezone": "Etc/UTC", "theme": theme, 
+                "style": "1", "locale": "br", "enable_publishing": false, "hide_top_toolbar": false, 
+                "save_image": false, "calendar": false, "support_host": "https://www.tradingview.com",
+                "container_id": `tv-chart-container-${assetId}`
+            };
+
+            const script = document.createElement('script');
+            script.type = 'text/javascript';
+            script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+            script.async = true;
+            script.innerHTML = JSON.stringify(widgetConfig);
+
+            const tvContainer = document.getElementById(`tv-chart-container-${assetId}`);
+            if (tvContainer) {
+                tvContainer.appendChild(script);
+            }
+        }
+        
+        function drawSparkline(canvasId, data) { /* ... */
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            
+            if (Chart.getChart(canvasId)) {
+                Chart.getChart(canvasId).destroy();
+            }
+
+            const isPositive = data[data.length - 1] >= data[0];
+            const colorVar = isPositive ? '--positive-color' : '--negative-color';
+            const chartColor = getComputedStyle(document.body).getPropertyValue(colorVar);
+
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: new Array(data.length).fill(''),
+                    datasets: [{
+                        data: data,
+                        borderColor: chartColor,
+                        borderWidth: 1.5,
+                        pointRadius: 0,
+                        tension: 0.2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: false }
+                    },
+                    layout: { padding: 0 },
+                    scales: {
+                        x: { display: false },
+                        y: { display: false }
+                    },
+                    elements: {
+                        line: { fill: false }
+                    }
+                }
+            });
+        }
+
+        function showToast(message, duration = 3000) { /* ... */
+             const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.classList.add('toast');
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+                toast.addEventListener('transitionend', () => toast.remove());
+            }, duration);
+        }
+
+        function exportToCSV() { /* ... */
+            if (allCryptoData.length === 0) {
+                showToast("Nenhum dado para exportar.", 2500);
+                return;
+            }
+
+            const headers = Array.from(document.querySelectorAll('#crypto-table th')).map(th => th.textContent.replace(/\s\–\s\d\s\w/g, '').trim()).join(',');
+            
+            const csvRows = allCryptoData.map(item => {
+                const staticAnalysis = STATIC_ANALYSIS[item.id] || { wyckoff: 'N/D', range1w: 'N/D', range1m: 'N/D' };
+
+                return [
+                    item.ticker, item.name, item.current_price,
+                    item.score, item.reversal_alert,
+                    item.price_change_percentage_1h_in_currency, item.price_change_percentage_24h_in_currency,
+                    item.price_change_percentage_7d_in_currency, item.price_change_percentage_30d_in_currency,
+                    'Gráfico', 
+                    item.rsi_estimated, item.vol_relative,
+                    item.ath, item.ath_change_percentage, item.total_volume, item.market_cap,
+                    item.fib_buy, item.fib_sell,
+                    item.historic_support, item.historic_resistance, item.stop_loss,
+                    item.wyckoff_signal_text,
+                    `"${staticAnalysis.wyckoff.replace(/"/g, '""')}"`,
+                    `"${staticAnalysis.range1w}"`,
+                    `"${staticAnalysis.range1m}"`
+                ].join(',');
+            });
+
+            const csvContent = [headers, ...csvRows].join('\n');
+            
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            if (link.download !== undefined) { 
+                const url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                link.setAttribute("download", "relatorio_wyckoff_dinamico.csv");
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+            showToast("Tabela exportada para relatorio_wyckoff_dinamico.csv!", 3000);
+        }
+        
+        function savePreferences() { /* ... */
+             try {
+                const prefs = {
+                    darkMode: document.body.classList.contains('dark-mode'),
+                    sortIndex: sortColumnIndex,
+                    sortDirection: sortDirection,
+                    filterText: document.getElementById('filter-input').value,
+                    dashboardFilter: document.querySelector('input[name="dashboard-filter"]:checked').value,
+                    localAlerts: localAlerts
+                };
+                localStorage.setItem('wyckoffReportPrefs', JSON.stringify(prefs));
+            } catch (e) {
+                console.warn("Não foi possível salvar as preferências.", e);
+            }
+        }
+
+        function loadPreferences() { /* ... */
+            try {
+                const savedPrefs = localStorage.getItem('wyckoffReportPrefs');
+                if (savedPrefs) {
+                    const prefs = JSON.parse(savedPrefs);
+
+                    if (prefs.darkMode) {
+                        document.body.classList.add('dark-mode');
+                    } else {
+                        document.body.classList.remove('dark-mode');
+                    }
+                    
+                    sortColumnIndex = prefs.sortIndex !== undefined ? prefs.sortIndex : 3;
+                    sortDirection = prefs.sortDirection !== undefined ? prefs.sortDirection : 1;
+
+                    document.getElementById('filter-input').value = prefs.filterText || '';
+                    if (prefs.dashboardFilter) {
+                        const radio = document.getElementById(`filter-${prefs.dashboardFilter}`);
+                        if (radio) radio.checked = true;
+                    }
+
+                    localAlerts = prefs.localAlerts || [];
+                    renderActiveAlerts();
+                }
+            } catch (e) {
+                console.warn("Não foi possível carregar as preferências. Usando padrões.", e);
+            }
+        }
+
+        // --- Funções de Renderização (Omitido) ---
+        function renderTable(data) { /* ... */
+            document.querySelectorAll('.chart-row').forEach(row => row.remove());
+
+            TABLE_BODY.innerHTML = '';
+            
+            const filterText = document.getElementById('filter-input').value.toLowerCase();
+            const dashboardFilter = document.querySelector('input[name="dashboard-filter"]:checked').value;
+
+            const filteredData = data.filter(item => {
+                const searchString = `${item.ticker} ${item.name}`.toLowerCase();
+                const textMatch = searchString.includes(filterText);
+                let dashboardMatch = true;
+
+                if (dashboardFilter !== 'all') {
+                    dashboardMatch = item.wyckoff_signal_phase === dashboardFilter;
+                }
+
+                return textMatch && dashboardMatch;
+            });
+
+            // Ordenação (Requer todos os dados em 'data' estarem presentes)
+            const headers = document.querySelectorAll('#crypto-table th');
+            const columnKey = headers[sortColumnIndex].getAttribute('data-column');
+
+            filteredData.sort((a, b) => {
+                let aVal = a[columnKey] || (columnKey === 'ticker' || columnKey === 'name' ? '' : -Infinity * sortDirection);
+                let bVal = b[columnKey] || (columnKey === 'ticker' || columnKey === 'name' ? '' : -Infinity * sortDirection);
+                
+                if (typeof aVal === 'number' && typeof bVal === 'number') {
+                    return (aVal - bVal) * sortDirection;
+                }
+                
+                aVal = String(aVal).toLowerCase();
+                bVal = String(bVal).toLowerCase();
+                if (aVal < bVal) return -1 * sortDirection;
+                if (aVal > bVal) return 1 * sortDirection;
+                return 0;
+            });
+            
+            // 3. Renderizar Linhas
+            if (filteredData.length === 0) {
+                 TABLE_BODY.innerHTML = `<tr><td colspan="${TOTAL_COLUMNS}" style="text-align: center; padding: 30px;">Nenhum resultado encontrado com os filtros atuais.</td></tr>`;
+                 return;
+            }
+
+            filteredData.forEach(item => {
+                const row = TABLE_BODY.insertRow();
+                row.classList.add(item.wyckoff_signal_class);
+                row.id = `row-${item.id}`; 
+
+                // Formatação
+                const priceFormatted = formatPrice(item.current_price);
+                const athFormatted = formatPrice(item.ath);
+                const athDrop = formatAthDrop(item.ath_change_percentage);
+                const volumeFormatted = formatDollarValue(item.total_volume);
+                const marketCapFormatted = formatDollarValue(item.market_cap);
+                const fibBuyFormatted = formatPrice(item.fib_buy);
+                const fibSellFormatted = formatPrice(item.fib_sell);
+                const supportFormatted = formatPrice(item.historic_support);
+                const resistanceFormatted = formatPrice(item.historic_resistance);
+                const stopLossFormatted = formatPrice(item.stop_loss);
+                
+                const var1h = formatPercentage(item.price_change_percentage_1h_in_currency);
+                const var24h = formatPercentage(item.price_change_percentage_24h_in_currency);
+                const var7d = formatPercentage(item.price_change_percentage_7d_in_currency);
+                const var30d = formatPercentage(item.price_change_percentage_30d_in_currency);
+                
+                const relativeVolData = calculateRelativeVolume(item.total_volume, item.id);
+                const reversalAlertData = generateReversalAlert(item.current_price, item.price_change_percentage_30d_in_currency);
+                const staticAnalysis = STATIC_ANALYSIS[item.id] || { wyckoff: 'Análise não mapeada para este token.', range1w: 'N/D', range1m: 'N/D' };
+
+                // Colunas e Labels para Responsividade
+                const columns = [
+                    { data: item.ticker, label: 'Ticker' },
+                    { data: item.name, label: 'Nome do Projeto', onclick: `toggleTradingViewChart(this, '${item.id}', '${item.name}', '${item.ticker}')` },
+                    { data: item.current_price, display: priceFormatted, label: 'Preço Atual (USD)' },
+                    { data: item.score, display: `<span class="score-display ${item.score_class}">${item.score || 'N/D'}</span>`, label: 'Score (0-100)' },
+                    { data: item.reversal_alert, display: `<span class="${reversalAlertData.class}">${reversalAlertData.text}</span>`, label: 'Alerta (Reversão)' },
+                    { data: item.price_change_percentage_1h_in_currency, display: `<span class="${var1h.class}">${var1h.text}</span>`, label: 'Var. 1h (%)' },
+                    { data: item.price_change_percentage_24h_in_currency, display: `<span class="${var24h.class}">${var24h.text}</span>`, label: 'Var. 24h (%)' },
+                    { data: item.price_change_percentage_7d_in_currency, display: `<span class="${var7d.class}">${var7d.text}</span>`, label: 'Var. 7d (%)' },
+                    { data: item.price_change_percentage_30d_in_currency, display: `<span class="${var30d.class}">${var30d.text}</span>`, label: 'Var. 30d (%)' },
+                    { data: `<canvas id="sparkline-${item.id}" width="150" height="50"></canvas>`, label: '7d Gráfico' },
+                    { data: item.rsi_estimated, display: `<span class="${calculateRSIHeuristic(item.price_change_percentage_7d_in_currency, item.price_change_percentage_30d_in_currency).class}">${calculateRSIHeuristic(item.price_change_percentage_7d_in_currency, item.price_change_percentage_30d_in_currency).text}</span>`, label: 'RSI Estimado' },
+                    { data: item.vol_relative, display: `<span class="${relativeVolData.class}">${relativeVolData.text}</span>`, label: 'Vol. Relativo (24h)' },
+                    { data: item.ath, display: athFormatted, label: 'ATH (USD)' },
+                    { data: item.ath_change_percentage, display: `<span class="${athDrop.class}">${athDrop.text}</span>`, label: '% Queda ATH' },
+                    { data: item.total_volume, display: volumeFormatted, label: 'Volume 24h (USD)' },
+                    { data: item.market_cap, display: marketCapFormatted, label: 'Market Cap (USD)' },
+                    { data: item.fib_buy, display: fibBuyFormatted, label: 'Preço Compra (Fib.)' },
+                    { data: item.fib_sell, display: fibSellFormatted, label: 'Preço Venda (Fib.)' },
+                    { data: item.historic_support, display: supportFormatted, label: 'Suporte Histórico' },
+                    { data: item.historic_resistance, display: resistanceFormatted, label: 'Resistência Histórica' },
+                    { data: item.stop_loss, display: stopLossFormatted, label: 'Stop Loss Sugerido' },
+                    { data: item.wyckoff_signal_text, display: `<span class="wyckoff-signal ${item.wyckoff_signal_class.split('-')[1]}">${item.wyckoff_signal_text}</span>`, label: 'Sinal Wyckoff (Dinâmico)' },
+                    { data: staticAnalysis.wyckoff, label: 'Análise Wyckoff (Resumida)' },
+                    { data: staticAnalysis.range1w, label: 'Faixa Provável – 1 sem' },
+                    { data: staticAnalysis.range1m, label: 'Faixa Provável – 1 mês' }
+                ];
+
+                columns.forEach((col, index) => {
+                    const cell = row.insertCell(index);
+                    cell.innerHTML = col.display || col.data; 
+                    cell.setAttribute('data-label', col.label);
+                    if (col.onclick) {
+                        cell.setAttribute('onclick', col.onclick);
+                    }
+                });
+                
+                if (item.sparkline_in_7d && item.sparkline_in_7d.price) {
+                    setTimeout(() => drawSparkline(`sparkline-${item.id}`, item.sparkline_in_7d.price), 0);
+                }
+            });
+
+            document.getElementById('last-update').textContent = `Última atualização: ${new Date().toLocaleTimeString('pt-BR')}`;
+            savePreferences();
+        }
+
+        // --- Resto das Funções (Ordenação, Filtro, Tema, Persistence, etc.) ---
+
+        /**
+         * Ordena a tabela pela coluna clicada.
+         */
+        function sortTable(columnIndex) {
+            document.querySelectorAll('.chart-row').forEach(row => row.remove());
+
+            if (sortColumnIndex === columnIndex) {
+                sortDirection *= -1;
+            } else {
+                sortColumnIndex = columnIndex;
+                sortDirection = 1;
+            }
+            renderTable(allCryptoData);
+        }
+
+        /**
+         * Filtra a tabela ao digitar no input ou clicar no dashboard.
+         */
+        function filterTable() {
+            document.querySelectorAll('.chart-row').forEach(row => row.remove());
+            renderTable(allCryptoData);
+        }
+
+        /**
+         * Alterna entre o tema Claro e Escuro.
+         */
+        function toggleTheme() {
+            document.body.classList.toggle('dark-mode');
+            
+            if (allCryptoData.length > 0) {
+                 renderTable(allCryptoData);
+            }
+
+            const openChartRow = document.querySelector('.chart-row');
+            if (openChartRow) {
+                const assetId = openChartRow.id.replace('chart-row-', '');
+                const item = allCryptoData.find(d => d.id === assetId);
+                if (item) {
+                    openChartRow.remove();
+                    const cellToClick = document.querySelector(`#row-${assetId} td[data-label="Nome do Projeto"]`);
+                    if (cellToClick) {
+                        toggleTradingViewChart(cellToClick, item.id, item.name, item.ticker);
+                    }
+                }
+            }
+            savePreferences();
+        }
+
+        function getTradingViewSymbol(ticker) { /* ... */
+             const symbolMap = {
+                'AERO': 'COINBASE:AEROUSD', 'ATH': 'OKX:ATHUSDT', 'CFG': 'KUCOIN:CFGUSDT', 'CPOOL': 'GATEIO:CPOOLUSDT', 
+                'EPIC': 'MEXC:EPICUSDT', 'GRIFFAIN': 'MEXC:GRIFFUSDT', 'IO': 'BINANCE:IOUSDT', 'KMNO': 'KUCOIN:KMNOUSDT',
+                'METIS': 'KUCOIN:METISUSDT', 'ONDO': 'COINBASE:ONDOUSD', 'RIO': 'MEXC:RIOUSDT', 'SPELL': 'COINBASE:SPELLUSD',
+                'SYRUP': 'UNISWAP:SYRUPUSDC', 'TAI': 'MEXC:TAIUSDT', 'VIRTUAL': 'MEXC:VIRTUALUSDT', 'XDC': 'KUCOIN:XDCUSDT',
+                'MKR': 'BINANCE:MKRUSDT', 'XRP': 'BINANCE:XRPUSDT', 'DASH': 'BINANCE:DASHUSDT',
+            };
+            return symbolMap[ticker] || `BINANCE:${ticker}USDT`;
+        }
+
+        function toggleTradingViewChart(clickedCell, assetId, assetName, ticker) { /* ... */
+             const chartRowId = `chart-row-${assetId}`;
+            const existingChartRow = document.getElementById(chartRowId);
+
+            if (existingChartRow) {
+                existingChartRow.remove();
+                return;
+            }
+
+            document.querySelectorAll('.chart-row').forEach(row => row.remove());
+            
+            const parentRow = clickedCell.parentNode;
+            const newChartRow = TABLE_BODY.insertRow(parentRow.rowIndex + 1);
+            newChartRow.id = chartRowId;
+            newChartRow.className = 'chart-row';
+            
+            const chartCell = newChartRow.insertCell(0);
+            chartCell.colSpan = TOTAL_COLUMNS;
+            chartCell.innerHTML = `<div id="tv-chart-container-${assetId}" style="height:100%; width:100%;"></div>`;
+
+            const tvSymbol = getTradingViewSymbol(ticker);
+            const theme = document.body.classList.contains('dark-mode') ? 'dark' : 'light';
+            
+            const widgetConfig = {
+                "autosize": true, "symbol": tvSymbol, "interval": "D", "timezone": "Etc/UTC", "theme": theme, 
+                "style": "1", "locale": "br", "enable_publishing": false, "hide_top_toolbar": false, 
+                "save_image": false, "calendar": false, "support_host": "https://www.tradingview.com",
+                "container_id": `tv-chart-container-${assetId}`
+            };
+
+            const script = document.createElement('script');
+            script.type = 'text/javascript';
+            script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+            script.async = true;
+            script.innerHTML = JSON.stringify(widgetConfig);
+
+            const tvContainer = document.getElementById(`tv-chart-container-${assetId}`);
+            if (tvContainer) {
+                tvContainer.appendChild(script);
+            }
+        }
+        
+        function drawSparkline(canvasId, data) { /* ... */
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            
+            if (Chart.getChart(canvasId)) {
+                Chart.getChart(canvasId).destroy();
+            }
+
+            const isPositive = data[data.length - 1] >= data[0];
+            const colorVar = isPositive ? '--positive-color' : '--negative-color';
+            const chartColor = getComputedStyle(document.body).getPropertyValue(colorVar);
+
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: new Array(data.length).fill(''),
+                    datasets: [{
+                        data: data,
+                        borderColor: chartColor,
+                        borderWidth: 1.5,
+                        pointRadius: 0,
+                        tension: 0.2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: false }
+                    },
+                    layout: { padding: 0 },
+                    scales: {
+                        x: { display: false },
+                        y: { display: false }
+                    },
+                    elements: {
+                        line: { fill: false }
+                    }
+                }
+            });
+        }
+
+        function showToast(message, duration = 3000) { /* ... */
+             const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.classList.add('toast');
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+                toast.addEventListener('transitionend', () => toast.remove());
+            }, duration);
+        }
+
+        function exportToCSV() { /* ... */
+            if (allCryptoData.length === 0) {
+                showToast("Nenhum dado para exportar.", 2500);
+                return;
+            }
+
+            const headers = Array.from(document.querySelectorAll('#crypto-table th')).map(th => th.textContent.replace(/\s\–\s\d\s\w/g, '').trim()).join(',');
+            
+            const csvRows = allCryptoData.map(item => {
+                const staticAnalysis = STATIC_ANALYSIS[item.id] || { wyckoff: 'N/D', range1w: 'N/D', range1m: 'N/D' };
+
+                return [
+                    item.ticker, item.name, item.current_price,
+                    item.score, item.reversal_alert,
+                    item.price_change_percentage_1h_in_currency, item.price_change_percentage_24h_in_currency,
+                    item.price_change_percentage_7d_in_currency, item.price_change_percentage_30d_in_currency,
+                    'Gráfico', 
+                    item.rsi_estimated, item.vol_relative,
+                    item.ath, item.ath_change_percentage, item.total_volume, item.market_cap,
+                    item.fib_buy, item.fib_sell,
+                    item.historic_support, item.historic_resistance, item.stop_loss,
+                    item.wyckoff_signal_text,
+                    `"${staticAnalysis.wyckoff.replace(/"/g, '""')}"`,
+                    `"${staticAnalysis.range1w}"`,
+                    `"${staticAnalysis.range1m}"`
+                ].join(',');
+            });
+
+            const csvContent = [headers, ...csvRows].join('\n');
+            
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            if (link.download !== undefined) { 
+                const url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                link.setAttribute("download", "relatorio_wyckoff_dinamico.csv");
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+            showToast("Tabela exportada para relatorio_wyckoff_dinamico.csv!", 3000);
+        }
+        
+        function savePreferences() { /* ... */
+             try {
+                const prefs = {
+                    darkMode: document.body.classList.contains('dark-mode'),
+                    sortIndex: sortColumnIndex,
+                    sortDirection: sortDirection,
+                    filterText: document.getElementById('filter-input').value,
+                    dashboardFilter: document.querySelector('input[name="dashboard-filter"]:checked').value,
+                    localAlerts: localAlerts
+                };
+                localStorage.setItem('wyckoffReportPrefs', JSON.stringify(prefs));
+            } catch (e) {
+                console.warn("Não foi possível salvar as preferências.", e);
+            }
+        }
+
+        function loadPreferences() { /* ... */
+            try {
+                const savedPrefs = localStorage.getItem('wyckoffReportPrefs');
+                if (savedPrefs) {
+                    const prefs = JSON.parse(savedPrefs);
+
+                    if (prefs.darkMode) {
+                        document.body.classList.add('dark-mode');
+                    } else {
+                        document.body.classList.remove('dark-mode');
+                    }
+                    
+                    sortColumnIndex = prefs.sortIndex !== undefined ? prefs.sortIndex : 3;
+                    sortDirection = prefs.sortDirection !== undefined ? prefs.sortDirection : 1;
+
+                    document.getElementById('filter-input').value = prefs.filterText || '';
+                    if (prefs.dashboardFilter) {
+                        const radio = document.getElementById(`filter-${prefs.dashboardFilter}`);
+                        if (radio) radio.checked = true;
+                    }
+
+                    localAlerts = prefs.localAlerts || [];
+                    renderActiveAlerts();
+                }
+            } catch (e) {
+                console.warn("Não foi possível carregar as preferências. Usando padrões.", e);
+            }
+        }
+
+        // --- Inicialização Principal ---
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadPreferences();
+            fetchMarketData();
+
+            document.getElementById('toggle-theme-btn').addEventListener('click', toggleTheme);
+            document.getElementById('refresh-btn').addEventListener('click', () => {
+                if (isFetching) {
+                    showToast("Aguarde, os dados já estão sendo atualizados.", 2000);
+                    return;
+                }
+                clearInterval(refreshTimer);
+                clearInterval(countdownTimer);
+                document.getElementById('countdown').textContent = 'Manual...';
+                fetchMarketData();
+            });
+            document.getElementById('export-csv-btn').addEventListener('click', exportToCSV);
+            
+            document.querySelectorAll('input[name="dashboard-filter"]').forEach(radio => {
+                radio.addEventListener('change', filterTable);
+            });
+        });
+
+    </script>
+</body>
+</html>
